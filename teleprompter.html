@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Teleprompter - Pro Version</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #000;
+            color: white;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: pan-y;
+        }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        /* Camera Section */
+        .camera-section {
+            flex: 2;
+            background: #000;
+            position: relative;
+            min-height: 40vh;
+        }
+
+        #camera {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        /* Teleprompter Text Overlay */
+        .prompter-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.7) 50%, transparent 100%);
+            padding: 20px 16px 25px;
+            max-height: 50%;
+            overflow-y: auto;
+        }
+
+        #prompterText {
+            font-size: 26px;
+            line-height: 1.45;
+            color: white;
+            font-weight: 500;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+
+        /* Controls Panel */
+        .controls-panel {
+            background: #0c0c0e;
+            border-top: 0.5px solid #2a2a2e;
+            padding: 14px;
+            max-height: 45%;
+            overflow-y: auto;
+        }
+
+        .script-input {
+            width: 100%;
+            background: #1c1c1e;
+            border: none;
+            color: white;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 14px;
+            margin-bottom: 12px;
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+        }
+
+        .script-input:focus {
+            outline: none;
+            background: #2c2c2e;
+        }
+
+        .button-grid {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            background: #2c2c2e;
+            color: white;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+
+        button:active {
+            transform: scale(0.97);
+        }
+
+        .btn-primary { background: #007aff; }
+        .btn-danger { background: #ff3b30; }
+        .btn-success { background: #34c759; }
+        .btn-warning { background: #ff9500; }
+
+        .control-row {
+            margin-bottom: 14px;
+        }
+
+        .control-row label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 13px;
+            color: #8e8e93;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: #2c2c2e;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]:focus {
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: #007aff;
+            cursor: pointer;
+        }
+
+        .recording-indicator {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            background: #ff3b30;
+            padding: 6px 12px;
+            border-radius: 20px;
+            margin-bottom: 12px;
+            font-size: 12px;
+            width: fit-content;
+        }
+
+        .recording-indicator.active {
+            display: flex;
+        }
+
+        .pulse {
+            width: 8px;
+            height: 8px;
+            background: white;
+            border-radius: 50%;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .preview-area {
+            margin-top: 16px;
+            background: #1c1c1e;
+            border-radius: 12px;
+            padding: 12px;
+        }
+
+        .preview-area.hidden {
+            display: none;
+        }
+
+        #recordedVideo {
+            width: 100%;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .preview-buttons {
+            display: flex;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="camera-section">
+        <video id="camera" autoplay playsinline muted></video>
+        <div class="prompter-container">
+            <div id="prompterText">
+                📝 Paste your script below<br>
+                Tap START to begin scrolling
+            </div>
+        </div>
+    </div>
+
+    <div class="controls-panel">
+        <textarea id="scriptInput" class="script-input" rows="2" placeholder="Paste your script here..."></textarea>
+
+        <div class="button-grid">
+            <button id="startBtn" class="btn-primary">▶ START</button>
+            <button id="pauseBtn">⏸ PAUSE</button>
+            <button id="resetBtn">↺ RESET</button>
+        </div>
+
+        <div class="control-row">
+            <label>🔤 FONT SIZE <span id="fontSizeValue">26</span>px</label>
+            <input type="range" id="fontSizeSlider" min="18" max="48" value="26">
+        </div>
+
+        <div class="control-row">
+            <label>⚡ SCROLL SPEED <span id="speedValue">1.5</span></label>
+            <input type="range" id="speedSlider" min="0.5" max="3" step="0.1" value="1.5">
+        </div>
+
+        <div class="button-grid">
+            <button id="recordBtn" class="btn-danger">🔴 RECORD</button>
+            <button id="stopRecordBtn" disabled>⏹ STOP</button>
+        </div>
+
+        <div id="recIndicator" class="recording-indicator">
+            <span class="pulse"></span>
+            <span>RECORDING...</span>
+        </div>
+
+        <div id="previewArea" class="preview-area hidden">
+            <video id="recordedVideo" controls playsinline></video>
+            <div class="preview-buttons">
+                <button id="downloadBtn" class="btn-success">📥 DOWNLOAD</button>
+                <button id="deleteBtn" class="btn-warning">🗑 DELETE</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // DOM Elements
+    const video = document.getElementById('camera');
+    const prompterText = document.getElementById('prompterText');
+    const scriptInput = document.getElementById('scriptInput');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const fontSizeSlider = document.getElementById('fontSizeSlider');
+    const fontSizeValue = document.getElementById('fontSizeValue');
+    const speedSlider = document.getElementById('speedSlider');
+    const speedValue = document.getElementById('speedValue');
+    const recordBtn = document.getElementById('recordBtn');
+    const stopRecordBtn = document.getElementById('stopRecordBtn');
+    const recIndicator = document.getElementById('recIndicator');
+    const previewArea = document.getElementById('previewArea');
+    const recordedVideo = document.getElementById('recordedVideo');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const deleteBtn = document.getElementById('deleteBtn');
+
+    // State
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let scrollInterval = null;
+    let isScrolling = false;
+    let scrollSpeed = 1.5;
+
+    // ========== CAMERA (THIS WORKS ON HOSTED SITES) ==========
+    async function initCamera() {
+        try {
+            const constraints = { video: { facingMode: 'user' }, audio: true };
+            mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+            video.srcObject = mediaStream;
+            console.log('✅ Camera working!');
+            return true;
+        } catch (error) {
+            console.error('Camera error:', error);
+            let msg = 'Camera access failed.\n\n';
+            if (error.name === 'NotAllowedError') {
+                msg += 'Tap the camera icon in address bar and select ALLOW.\nThen refresh.';
+            } else {
+                msg += error.message;
+            }
+            prompterText.innerHTML = `⚠️ ${msg}`;
+            alert(msg);
+            return false;
+        }
+    }
+
+    // ========== TELEPROMPTER FUNCTIONS ==========
+    function updatePrompter() {
+        let text = scriptInput.value;
+        if (text.trim() === '') {
+            prompterText.innerHTML = '📝 Paste your script above<br>Tap START to begin scrolling';
+        } else {
+            prompterText.innerHTML = text.replace(/\n/g, '<br>');
+        }
+        if (isScrolling) {
+            stopScrolling();
+        }
+        prompterText.scrollTop = 0;
+    }
+
+    function scrollStep() {
+        if (!isScrolling) return;
+        const maxScroll = prompterText.scrollHeight - prompterText.clientHeight;
+        let newTop = prompterText.scrollTop + scrollSpeed;
+        
+        if (newTop >= maxScroll) {
+            prompterText.scrollTop = maxScroll;
+            stopScrolling();
+        } else {
+            prompterText.scrollTop = newTop;
+        }
+    }
+
+    function startScrolling() {
+        if (scrollInterval) clearInterval(scrollInterval);
+        isScrolling = true;
+        scrollInterval = setInterval(scrollStep, 35);
+    }
+
+    function stopScrolling() {
+        if (scrollInterval) {
+            clearInterval(scrollInterval);
+            scrollInterval = null;
+        }
+        isScrolling = false;
+    }
+
+    function resetScrolling() {
+        stopScrolling();
+        prompterText.scrollTop = 0;
+    }
+
+    // ========== RECORDING ==========
+    async function startRecording() {
+        if (!mediaStream || !mediaStream.active) {
+            alert('Camera not ready. Refresh the page and allow camera access.');
+            return;
+        }
+
+        recordedChunks = [];
+        
+        try {
+            const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const audioTrack = audioStream.getAudioTracks()[0];
+            const videoTrack = mediaStream.getVideoTracks()[0];
+            
+            const combinedStream = new MediaStream();
+            combinedStream.addTrack(videoTrack);
+            combinedStream.addTrack(audioTrack);
+            
+            mediaRecorder = new MediaRecorder(combinedStream, { mimeType: 'video/webm' });
+            
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) {
+                    recordedChunks.push(event.data);
+                }
+            };
+            
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                const videoUrl = URL.createObjectURL(blob);
+                recordedVideo.src = videoUrl;
+                previewArea.classList.remove('hidden');
+                isRecording = false;
+                recordBtn.disabled = false;
+                stopRecordBtn.disabled = true;
+                recIndicator.classList.remove('active');
+                
+                downloadBtn.onclick = () => {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `teleprompter_${Date.now()}.webm`;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 100);
+                };
+                
+                deleteBtn.onclick = () => {
+                    recordedVideo.src = '';
+                    previewArea.classList.add('hidden');
+                    recordedChunks = [];
+                    URL.revokeObjectURL(videoUrl);
+                };
+                
+                audioTrack.stop();
+            };
+            
+            mediaRecorder.start(1000);
+            isRecording = true;
+            recordBtn.disabled = true;
+            stopRecordBtn.disabled = false;
+            recIndicator.classList.add('active');
+            
+        } catch (error) {
+            alert('Microphone error: ' + error.message);
+        }
+    }
+
+    function stopRecording() {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+        }
+    }
+
+    // ========== EVENT LISTENERS ==========
+    scriptInput.addEventListener('input', updatePrompter);
+    startBtn.addEventListener('click', startScrolling);
+    pauseBtn.addEventListener('click', stopScrolling);
+    resetBtn.addEventListener('click', resetScrolling);
+    
+    fontSizeSlider.addEventListener('input', (e) => {
+        const val = e.target.value;
+        prompterText.style.fontSize = val + 'px';
+        fontSizeValue.textContent = val;
+    });
+    
+    speedSlider.addEventListener('input', (e) => {
+        scrollSpeed = parseFloat(e.target.value);
+        speedValue.textContent = scrollSpeed;
+        if (isScrolling) {
+            stopScrolling();
+            startScrolling();
+        }
+    });
+    
+    recordBtn.addEventListener('click', startRecording);
+    stopRecordBtn.addEventListener('click', stopRecording);
+
+    // ========== INITIALIZE ==========
+    async function init() {
+        await initCamera();
+        
+        // Sample script
+        scriptInput.value = 'Welcome to your Teleprompter!\n\nThis text will scroll smoothly.\n\nAdjust font size and scroll speed using the sliders below.\n\nTap RECORD to start recording with camera and microphone.\n\nTap DOWNLOAD to save your video.\n\nGood luck with your presentation! 🎤';
+        updatePrompter();
+        prompterText.style.fontSize = '26px';
+    }
+    
+    init();
+
+    // Cleanup
+    window.addEventListener('beforeunload', () => {
+        if (mediaStream) {
+            mediaStream.getTracks().forEach(track => track.stop());
+        }
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+        }
+    });
+</script>
+</body>
+</html>
